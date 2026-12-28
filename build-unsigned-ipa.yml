@@ -1,0 +1,58 @@
+name: Build unsigned IPA
+
+# 在 GitHub 免费 macOS 云端编译未签名 IPA。
+# 产物下载后交给企业签名服务商签名，再分发给用户安装。
+# 注意：未签名 IPA 不能直接装到手机上。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip source
+        run: |
+          unzip -q dujiaoshow-app-src.zip
+          ls dujiaoshow-app
+
+      - name: Restore app icon (stored as base64 text)
+        run: |
+          base64 -D -i dujiaoshow-app/ThreeOneOSFive/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png.b64 \
+            -o dujiaoshow-app/ThreeOneOSFive/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          ls -lh dujiaoshow-app/ThreeOneOSFive/Assets.xcassets/AppIcon.appiconset/
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project dujiaoshow-app/ThreeOneOSFive.xcodeproj \
+            -target 3105 \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/DerivedData -name "*.app" -type d | head -n 1)
+          echo "App: $APP_PATH"
+          test -n "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build && zip -qry dujiaoshow-unsigned.ipa Payload
+          ls -lh dujiaoshow-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dujiaoshow-unsigned-ipa
+          path: build/dujiaoshow-unsigned.ipa
+          retention-days: 14
